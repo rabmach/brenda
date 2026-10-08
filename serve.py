@@ -595,40 +595,12 @@ def _describe_plan(plan, plain=False):
 
 
 def _notify(body, title="brenda"):
-    """Desktop notification, per OS: notify-send (Linux/WSL), a native
-    notification via osascript (macOS), a Wscript popup (Windows — it has
-    no builtin toast API reachable from stdlib). Silent no-op when nothing
-    works; the flash + Your-decisions table + journal are the real record."""
+    """Desktop notification via notify-send. Silent no-op when it's not
+    there; the flash + Your-decisions table + journal are the real record."""
     try:
-        if sys.platform.startswith("win"):
-            body_ps = body.replace("'", "''")
-            title_ps = title.replace("'", "''")
-            ps = (f"$s=New-Object -ComObject Wscript.Shell;"
-                  f"$s.Popup('{body_ps}',0,'{title_ps}',64)")
-            subprocess.Popen(["powershell", "-NoProfile", "-Command", ps],
-                             stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL)
-        elif sys.platform == "darwin":
-            body_os = body.replace("\\", "").replace('"', "")
-            title_os = title.replace("\\", "").replace('"', "")
-            subprocess.Popen(["osascript", "-e",
-                              f'display notification "{body_os}" '
-                              f'with title "{title_os}"'],
-                             stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL)
-        elif frm.in_wsl():
-            # WSL2: forward to Windows — powershell.exe is on the WSL PATH
-            body_ps = body.replace("'", "''").replace("`", "")
-            title_ps = title.replace("'", "''").replace("`", "")
-            ps = (f"$s=New-Object -ComObject Wscript.Shell;"
-                  f"$s.Popup('{body_ps}',0,'{title_ps}',64)")
-            subprocess.Popen(["powershell.exe", "-NoProfile", "-Command", ps],
-                             stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL)
-        else:
-            subprocess.Popen(["notify-send", "-a", "brenda", title, body],
-                             stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL)
+        subprocess.Popen(["notify-send", "-a", "brenda", title, body],
+                         stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL)
     except (OSError, FileNotFoundError):
         pass
 
@@ -1207,12 +1179,7 @@ class Handler(BaseHTTPRequestHandler):
                                    "time")
                     return
                 if not os.path.isdir(mount):
-                    if mount.startswith("\\\\.\\PHYSICALDRIVE"):
-                        self._redirect("that disk holds a Linux filesystem - "
-                                       "Windows cannot read it directly; "
-                                       "run: brenda.cmd wslmount (elevated)")
-                    else:
-                        self._redirect("no such mount")
+                    self._redirect("no such mount")
                     return
                 threading.Thread(target=_bg_with_msg, args=(mount,),
                                  daemon=True).start()
@@ -1472,10 +1439,6 @@ def _bg_apply(action_id):
         STATE.job_end(msg)
         if res.get("errors"):
             STATE.status["fail"] = (f"{len(res['errors'])} op(s) FAILED — "
-                                    f"detail in brenda\\actions/"
-                                    f"{plan['id']}.json" if sys.platform
-                                    .startswith("win") else
-                                    f"{len(res['errors'])} op(s) FAILED — "
                                     f"see ~/.local/share/brenda/actions/"
                                     f"{plan['id']}.json")
         else:

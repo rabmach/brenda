@@ -1947,13 +1947,10 @@ def self_test():
         # --- variants: keep best per song (one copy per song) ---------------
         c6 = os.path.join(drive, "sixsix", "Music")
         os.makedirs(os.path.join(c6, "Artist"))
-        # spelling-variant artist dir: Linux (case-sensitive fs) gets a
-        # sibling dir that normalizes to the same song key; Windows
-        # (case-insensitive fs) cannot have both - the variant lives in
-        # Artist there, same grouping either way
-        win = sys.platform == "win32"
-        artdir = os.path.join(c6, "Artist" if win else "artIst")
-        os.makedirs(artdir, exist_ok=True)   # on win32 artdir == Artist
+        # spelling-variant artist dir: a sibling dir that normalizes to the
+        # same song key — the variant lives in artIst, same grouping either way
+        artdir = os.path.join(c6, "artIst")
+        os.makedirs(artdir, exist_ok=True)
         os.makedirs(os.path.join(c6, "Duo"))
         os.makedirs(os.path.join(c6, "Solo"))
         open(os.path.join(c6, "Artist", "Song.flac"), "wb").write(b"FL" * 500)

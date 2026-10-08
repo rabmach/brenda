@@ -59,19 +59,10 @@ VERSION = "1.1.0"
 
 
 def data_home():
-    """brenda data home, per OS:
-    $BRENDA_DATA_HOME wins; Windows %LOCALAPPDATA%/brenda;
-    macOS ~/Library/Application Support/brenda; Linux XDG ~/.local/share."""
+    """brenda data home: $BRENDA_DATA_HOME wins; Linux XDG ~/.local/share."""
     d = os.environ.get("BRENDA_DATA_HOME")
     if d:
         return d
-    if sys.platform.startswith("win"):
-        base = (os.environ.get("LOCALAPPDATA")
-                or os.path.join(os.path.expanduser("~"), "AppData", "Local"))
-        return os.path.join(base, "brenda")
-    if sys.platform == "darwin":
-        return os.path.join(os.path.expanduser("~"), "Library",
-                            "Application Support", "brenda")
     xdg = os.environ.get("XDG_DATA_HOME") or os.path.join(
         os.path.expanduser("~"), ".local", "share")
     return os.path.join(xdg, "brenda")
@@ -1137,91 +1128,8 @@ prune; they appear nowhere in this report.</li>
 # --------------------------------------------------------------------------
 
 def list_drives():
-    """Mounted, real (non-virtual, non-network) volumes, per OS.
-    Linux: /proc/mounts. Windows: drive letters via ctypes, skipping
-    CD-ROM and network shares. macOS: /Volumes entries via diskutil."""
-    if sys.platform.startswith("win"):
-        return _list_drives_windows()
-    if sys.platform == "darwin":
-        return _list_drives_mac()
+    """Mounted, real (non-virtual, non-network) volumes from /proc/mounts."""
     return _list_drives_linux()
-
-
-def _linux_disks_windows():
-    """Physical disks holding Linux filesystems (GPT partition type = Linux
-    fs) that Windows has no driver for — the dual-booter's ext4 backup
-    drive, freshly plugged in and invisible to drive-letter enumeration.
-    Returns [(deviceid, model), ...] via a PowerShell CIM query; [] on any
-    trouble (no PowerShell, no such disks, timeout)."""
-    ps = ("Get-CimInstance Win32_DiskDrive | ForEach-Object {"
-          " $d = $_;"
-          " Get-Partition -DiskNumber $d.DiskNumber -ErrorAction SilentlyContinue"
-          " | ForEach-Object { '{0}|{1}|{2}' -f $d.DeviceID, $d.Model, $_.GptType }"
-          " }")
-    try:
-        r = subprocess.run(["powershell", "-NoProfile", "-Command", ps],
-                           capture_output=True, timeout=25)
-        out = r.stdout.decode("utf-8", "replace")
-    except (OSError, subprocess.SubprocessError):
-        return []
-    guid = "0fc63daf-8483-4772-8e79-3d69d8477de4"   # Linux filesystem
-    found = []
-    for line in out.splitlines():
-        parts = [p.strip() for p in line.strip().split("|")]
-        if len(parts) == 3 and guid in parts[2].lower():
-            if all(parts[0] != f[0] for f in found):
-                found.append((parts[0], parts[1] or "disk"))
-    return found
-
-
-def _list_drives_windows():
-    out = []
-    try:
-        import ctypes
-        kernel32 = ctypes.windll.kernel32
-        bitmask = kernel32.GetLogicalDrives()
-        for i in range(26):
-            if not (bitmask >> i) & 1:
-                continue
-            letter = f"{chr(65 + i)}:\\"
-            dtype = kernel32.GetDriveTypeW(ctypes.c_wchar_p(letter))
-            if dtype in (0, 1, 4, 5):      # unknown, no-root, network, cdrom
-                continue
-            fs = ctypes.create_unicode_buffer(64)
-            kernel32.GetVolumeInformationW(ctypes.c_wchar_p(letter), None, 0,
-                                           None, None, None, fs, 64)
-            out.append((letter, letter, fs.value or "?"))
-    except Exception:                        # noqa: BLE001 — best effort
-        pass
-    # the dual-booter's ext4 drive: present, but unreadable to Windows —
-    # surface it so brenda can explain instead of playing blind
-    for dev, model in _linux_disks_windows():
-        out.append((dev, dev, f"ext4 ({model}) - Windows cannot read it; "
-                              "run: brenda.cmd wslmount"))
-    return out
-
-
-def _list_drives_mac():
-    out = []
-    try:
-        for name in sorted(os.listdir("/Volumes")):
-            mp = os.path.join("/Volumes", name)
-            if not os.path.isdir(mp):
-                continue
-            fs = "?"
-            try:
-                import plistlib
-                import subprocess
-                r = subprocess.run(["diskutil", "info", "-plist", mp],
-                                   capture_output=True, timeout=5)
-                if r.returncode == 0:
-                    fs = plistlib.loads(r.stdout).get("FilesystemType", "?")
-            except Exception:                # noqa: BLE001 — best effort
-                pass
-            out.append(("disk", mp, fs))
-    except OSError:
-        pass
-    return out
 
 
 def _list_drives_linux():
@@ -1250,41 +1158,13 @@ def _list_drives_linux():
     return candidates
 
 
-def in_wsl():
-    """Running under Windows' WSL2? (env marker, then kernel string)"""
-    if os.environ.get("WSL_DISTRO_NAME"):
-        return True
-    try:
-        with open("/proc/sys/kernel/osrelease") as f:
-            return "microsoft" in f.read().lower()
-    except OSError:
-        return False
-
-
 def gui_open(path_or_url):
-    """Open a file, folder or URL in the OS-native way (Explorer/Finder/
-    the default browser). Cross-platform; silent False when nothing works.
-    Under WSL2, prefers wslview so things open on the Windows side."""
+    """Open a file, folder or URL in the OS-native way (the default
+    browser or file manager). Silent False when nothing works."""
     try:
-        if sys.platform.startswith("win"):
-            os.startfile(path_or_url)            # noqa — Windows only
-        elif sys.platform == "darwin":
-            subprocess.Popen(["open", path_or_url],
-                             stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL)
-        elif in_wsl():
-            try:
-                subprocess.Popen(["wslview", path_or_url],
-                                 stdout=subprocess.DEVNULL,
-                                 stderr=subprocess.DEVNULL)
-            except FileNotFoundError:
-                subprocess.Popen(["xdg-open", path_or_url],
-                                 stdout=subprocess.DEVNULL,
-                                 stderr=subprocess.DEVNULL)
-        else:
-            subprocess.Popen(["xdg-open", path_or_url],
-                             stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL)
+        subprocess.Popen(["xdg-open", path_or_url],
+                         stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL)
     except (OSError, AttributeError):
         return False
     return True
@@ -1534,12 +1414,6 @@ def main():
         print(f"Auto-detected drive: {root}", file=sys.stderr)
 
     if not os.path.isdir(root):
-        if root.startswith("\\\\.\\PHYSICALDRIVE"):
-            print(f"{root} holds a Linux filesystem (ext4) - Windows has no "
-                  "driver for it, but brenda can reach it through WSL:",
-                  file=sys.stderr)
-            print("  brenda.cmd wslmount", file=sys.stderr)
-            print("(needs WSL2 and an elevated prompt)", file=sys.stderr)
         print(f"Not a directory: {root}", file=sys.stderr)
         return 1
     if not os.access(root, os.R_OK | os.X_OK):

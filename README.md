@@ -122,71 +122,10 @@ in your browser.
 - Any DE or WM — brenda is a terminal tool; the only "GUI" is opening the
   report in your browser
 
-## Other systems
+## Platform
 
-brenda is written OS-neutral (pure python stdlib); the OS-specific bits
-(drive detection, open-folder, notifications, data home) adapt at runtime.
-
-- **Linux** — everything, natively. Any mounted filesystem (ext4, NTFS via
-  ntfs3/ntfs-3g, FAT, exFAT…) scans fine.
-- **Windows** — `install.cmd`/`install.ps1`: needs `python` on PATH, runs the
-  self-test, writes a `brenda.cmd` shim. NTFS/FAT/exFAT drives work natively:
-  plug in, `brenda.cmd scan` (auto-detects), or leave `brenda.cmd serve` open —
-  the dropdown shows drives as they appear. **Dual-booter special**: an ext4
-  drive plugged into Windows is invisible to drive letters, but brenda sees
-  the disk and says so — and with WSL2 installed, `brenda.cmd wslmount`
-  (elevated) mounts it read-write into the distro, clones/refreshes brenda
-  there, scans it, and opens the report in the Windows browser. Without WSL2
-  it prints the one-time `wsl --install --no-launch` setup line.
-- **macOS** — clone and run `python3 brenda …`; drives appear from /Volumes
-  (APFS/HFS+/FAT/exFAT; NTFS read-only natively). Data home: `~/Library/
-  Application Support/brenda`. Notifications via osascript.
-- Actions (merge/import/quarantine/delete) behave identically on all three —
-  so do the safety guards: nothing is deleted without verification.
-
-## The dual-booter moment — ext4 on Windows
-
-There exists a rare and noble creature: a Linux person who boots into
-Windows for Garmin updates or one stubborn `.exe` and — while there —
-randomly decides that *today* is the day to clean up the music on an
-ext4-formatted backup drive. Windows looks at that drive and sees nothing.
-Old instincts say "reboot to Linux." Brenda says: don't bother.
-
-**One-time setup** (elevated prompt where noted):
-
-1. Windows 10/11 with **WSL2**: `wsl --install --no-launch`, reboot, then a
-   distro (`wsl --install -d Debian`). If the Store refuses you — it
-   refuses LTSC and unactivated boxes with error 0x80072ee7; been there —
-   install the modern WSL msi from `github.com/microsoft/WSL/releases`
-   instead, and fetch files from a host-side `python3 -m http.server` at
-   `http://10.0.2.2:8000/` if the guest's DNS misbehaves.
-2. brenda on the Windows side: clone the repo, `install.cmd`, done. (python
-   from python.org — tick *Add python.exe to PATH*.)
-
-**The moment:**
-
-1. Plug the ext4 drive in. Windows shows nothing — that is correct; Windows
-   cannot read it.
-2. `brenda.cmd scan` — brenda lists the disk by model and says what it is:
-   *ext4 — Windows cannot read it; run: brenda.cmd wslmount*
-3. **Elevated** cmd, in the brenda folder: `brenda.cmd wslmount`. brenda
-   attaches the disk to WSL2 (`--bare`), blkid-verifies the ext4 partition
-   and mounts it at `/mnt/ext4`, starts `brenda serve` from your
-   Windows-side clone, reads the dashboard URL out of `serve.state.json`,
-   and opens it in your Windows browser.
-4. Do the work on the dashboard: **copy new to local**, **merge**,
-   **quarantine** — every action still goes plan → confirm → apply → undo,
-   and purge still refuses to delete anything without a verified surviving
-   copy. Your music never met a blind `rm`.
-5. When done: `wsl --unmount \\.\PHYSICALDRIVE<n>` (brenda prints the exact
-   line). The drive returns to Linux; nothing on it was touched without
-   your say-so.
-
-Notes: while mounted, the drive has one owner (WSL) — Windows Explorer
-cannot see it mid-session, by design. `wslmount` needs an elevated prompt
-(Microsoft's rule for `wsl --mount`) and WSL2 specifically, not version 1.
-Everything stays read-only until *you* press the buttons; the dashboard is
-localhost-only and token-gated, and the journal never sleeps.
+brenda is Linux-first and Linux-only: pure python stdlib, and any mounted
+filesystem (ext4, NTFS via ntfs3/ntfs-3g, FAT, exFAT…) scans fine.
 
 ## The dashboard — `brenda serve`
 
